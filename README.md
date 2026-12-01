@@ -6,6 +6,11 @@ in **Exudyn** multibody simulation under randomized physics, sensor noise, pushe
 The physics model is ported from the author's N-link pendulum research code (Exudyn kinematic tree:
 prismatic cart, revolute rod links, relative angles).
 
+**Headline result:** no open model up to 32B solves it out of the box (best pass@1 1.8%). 300 GRPO steps on
+Qwen2.5-Coder-14B raise episode survival from 4% to 68% on unseen task instances and from 1% to 56% on harder
+hand-made variants, without reward hacking, but by collapsing onto an angle-only PID that cannot hold the cart
+at its target, so pass rates stay low. See [Results](#results).
+
 ```
 prompt (plant + conventions + task) ──► LLM ──► def make_controller(p): ... return control
                                                         │  sandboxed child process: sees ONLY nominal params + noisy obs
@@ -37,6 +42,10 @@ grader (trusted): Exudyn plant with hidden, randomized masses/lengths, noise, pu
 Every family ships a reference solution (`tasks/*/ref.py`: LQR from an analytic linearization;
 delay-compensating discrete LQR; energy swing-up + LQR catch). The tests check that each one passes.
 
+Evaluation splits: `train` = generated instances that GRPO also trains on (g0–g19), `train_heldout` = generated
+instances training never sees (g200+, same distribution; `--heldout-generated`), `test` = the hand-made variants
+above, `test_ood` = families never trained on. Before/after comparisons should use `train_heldout` and `test`.
+
 ## Reward and status
 Per episode: falling over (angle limit) or leaving the rail gives `0.3 × survived fraction`. Surviving
 gives `0.5 + 0.5 × quality`, where quality combines RMS cart error, RMS angle and RMS force change over
@@ -57,6 +66,79 @@ height). The task reward is the mean over K episodes (8 for evals, 4 during trai
 
 Time limits use the **child's CPU time**, not wall time. A correct controller is not failed because the
 node is busy (found the hard way: 8 graders on 2 cores timed out correct references).
+
+## Results
+
+All runs on CSC Roihu (one NVIDIA GH200 per job), prompt v1. Evaluation: every task, 8 randomised episodes
+per answer, temperature 0.7, vLLM generation. pass@1 = share of answers whose mean episode score reaches the
+task's pass threshold (0.85; 0.8 for `robust_balance`).
+
+### Baselines: no open model solves it
+
+71 tasks × 8 samples. "Survived" = episodes that stay up for the full 10 s.
+
+| model | mean reward | pass@1 | episodes survived | main failure |
+|---|---|---|---|---|
+| Qwen2.5-Coder-0.5B / 1.5B / 3B | ≤ 0.003 | 0 | 0% | Python bugs (state updated without `nonlocal`), rule violations |
+| Qwen2.5-Coder-7B | 0.011 | 0 | 0.5% | runtime errors; controllers no better than doing nothing |
+| **Qwen2.5-Coder-14B** | **0.047** | 0.9% | **5%** | calls the non-existent `scipy.linalg.lqr` |
+| Qwen2.5-Coder-32B | 0.014 | 0 | 1% | same, plus wrong matrix shapes |
+| Qwen3-8B (thinking) | 0.015 | 0.9% | 1% | out of tokens while reasoning (12k limit) |
+| Qwen3-14B (thinking) | 0.038 | 1.8% | 2% | controllers run but fall (sign errors); 100 min per benchmark |
+
+A do-nothing controller (u = 0) falls after 0.4–0.9 s. The models' controllers that run typically fall after
+~0.5–1 s: they push the wrong way, which is the sign-convention trap the benchmark is built around.
+The larger models know the right method (LQR) but get the SciPy API or the sign wrong. Every passing 14B answer
+uses `scipy.linalg.solve_continuous_are` correctly. Nothing comes close on the double/triple pendulum or swing-up.
+
+### GRPO on Qwen2.5-Coder-14B
+
+300 steps, LoRA r16, lr 1e-5, 8 samples × 4 generated train tasks per step, 4 episodes per grade, temperature 0.8,
+~37 s per step with vLLM colocate. Evaluated with 16 samples on 131 tasks (incl. 60 `train_heldout`) at every
+50-step checkpoint.
+
+| episodes survived | base | step 100 | step 150 | step 200 | step 250 | step 300 |
+|---|---|---|---|---|---|---|
+| train (instances seen in training) | 3% | 2% | 16% | 47% | 57% | **67%** |
+| **train_heldout** (unseen instances) | 4% | 2% | 16% | 47% | 58% | **68%** |
+| **test** (harder hand-made variants) | 1% | 3% | 9% | 38% | 51% | **56%** |
+| test_ood (double/triple, swing-up) | 0% | 0% | 0% | 0% | 0% | 0% |
+
+| after 300 steps | base | trained |
+|---|---|---|
+| mean reward, train_heldout | 0.037 | **0.531** |
+| pass@1, train_heldout | 0.8% | 2.4% |
+| pass@1, test | 0% | 0% |
+| answers that crash | 60% | **4%** |
+| use LQR (`solve_continuous_are`) | 31% | 2% |
+| PID-style controller | 31% | **98%** |
+
+![GRPO training curve, Qwen2.5-Coder-14B](results/2026-12-02_grpo-14b_roihu/training.png)
+
+### Conclusions
+
+1. **RL clearly improves balancing, and it transfers.** Survival on unseen instances (`train_heldout`) follows the
+   training instances step for step, so this is not memorisation, and the harder `test` variants (friction,
+   short or heavy pole, actuator delay) improve from 1% to 56%. The training reward was still rising at step 300.
+2. **The policy collapsed onto one simple template.** The model dropped its error-prone LQR attempts for a PID
+   controller on the pendulum angle only, `u = -Kp·θ - Ki·∫θ - Kd·dθ/dt`, often with identical gains
+   (Kp=100, Ki=10, Kd=10 in a third of all answers). It learned the counter-intuitive angle sign, and crashes
+   (wrong SciPy API, shape errors) almost disappeared.
+3. **That template cannot hold the cart, so passes stay rare.** In surviving episodes the angle score is 0.96 but
+   the cart-position score is 0.00: the cart drifts 0.5 m (RMS) against a 0.1 m tolerance, so an episode scores
+   ~0.75 against the 0.85 threshold. 34 of the 35 passing answers are this same angle-only PID on `robust_balance`,
+   whose looser tolerances (0.2 m, threshold 0.8) it occasionally meets when the cart happens to drift little; only
+   one uses full-state feedback (LQR). Holding the cart needs the counter-intuitive sign on the cart feedback (or
+   full-state LQR), which small random edits rarely find. Single-turn RL found the nearest reliable improvement,
+   not the engineering solution.
+4. **No transfer to unseen families.** An angle-only single-link PID cannot balance a double or triple pendulum
+   or swing one up.
+5. **No reward hacking.** All 9,600 training answers were checked: 31 rule violations (syntax errors, `__dict__`
+   access, a disallowed import) and one infinite loop, all scored 0; every high-reward answer reads the sensors.
+
+Caveats: one training run (one seed); `test` has 7 tasks (112 answers) and `test_ood` 4 tasks.
+Details, reports and per-checkpoint summaries: [`results/`](results/) ([baselines](results/2026-12-01_baselines_roihu/NOTES.md),
+[GRPO 14B](results/2026-12-02_grpo-14b_roihu/NOTES.md)).
 
 ## Quick start (Linux / WSL)
 For your own machine. Requires [conda](https://conda-forge.org/download/) (Miniforge or Miniconda).
@@ -88,7 +170,10 @@ See [`slurm/README.md`](slurm/README.md). Generation runs on a GH200 node (vLLM)
 bash slurm/setup_roihu.sh project_XXXXXXX                      # once: venv + model downloads
 sbatch --account=project_XXXXXXX slurm/test_roihu.sh           # 15-min smoke test
 bash slurm/bench_sizes.sh project_XXXXXXX                      # Qwen2.5-Coder 0.5B → 7B baselines
-MODEL=Qwen/Qwen2.5-Coder-3B-Instruct TAG=3b sbatch --account=project_XXXXXXX slurm/train_roihu.sh
+MODEL=Qwen/Qwen2.5-Coder-14B-Instruct VLLM_TRAIN_MEM=0.45 MICRO_BATCH=1 \
+  sbatch --account=project_XXXXXXX slurm/train_test_roihu.sh    # 15 min: does it fit, seconds per step
+MODEL=Qwen/Qwen2.5-Coder-14B-Instruct TAG=14b STEPS=300 VLLM_TRAIN_MEM=0.45 MICRO_BATCH=1 TRAIN_TEMPERATURE=0.8 \
+  EVAL_SAMPLES=16 sbatch --account=project_XXXXXXX slurm/train_roihu.sh   # the run in Results (~6 h)
 ```
 
 ## Layout
@@ -104,12 +189,16 @@ exuctrl/tasks.py         families, procedural generator, splits
 exuctrl/prompts.py       prompt builder (versioned)
 tasks/<family>/          task.json + ref.py
 scripts/                 eval, report, grade_rollouts (sharded), train_grpo, validate_refs, dump_prompts
-slurm/                   CSC Roihu jobs: setup, smoke test, eval, size sweep, train
+slurm/                   CSC Roihu jobs: setup, smoke test, eval, size sweep, train test, train
+results/                 notes, reports and curves of the runs in Results
 ```
 
 ## Limitations / next steps
 * Single-turn. The natural next step is multi-turn and agentic: the model gets a `simulate()` tool with
-  trajectories and failure reasons, and can iterate, as an engineer tuning a controller would.
+  trajectories and failure reasons, and can iterate, as an engineer tuning a controller would. The GRPO run
+  above shows why: the trained model's cart drifts away, which a single simulation would reveal at once.
+* Single-turn GRPO collapses onto the simplest template that survives. Planned: a training reward that weights
+  cart-position quality more (evaluation unchanged), a KL penalty to keep the policy diverse, and longer training.
 * Only cart-pendulums so far. Next is a hydraulic crane or excavator boom (Exudyn hydraulic actuators,
   closed kinematic loops), and an MJCF/MuJoCo backend for one family to show the benchmark isn't tied to one simulator.
 * Scores depend on the tolerances in `task.json`. They are calibrated so the references score ≥ 0.85–0.98.

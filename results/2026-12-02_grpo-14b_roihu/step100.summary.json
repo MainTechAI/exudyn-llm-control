@@ -1,0 +1,267 @@
+{
+  "overall": {
+    "tasks": 131,
+    "samples": 2096,
+    "mean_reward": 0.04873985141959958,
+    "ran_rate": 0.9933206106870229,
+    "violation_rate": 0.004770992366412214,
+    "episode_survival": 0.022514409221902017,
+    "status": {
+      "fail": 1953,
+      "violation": 10,
+      "runtime_error": 100,
+      "partial": 26,
+      "invalid_action": 1,
+      "load_error": 4,
+      "init_error": 1,
+      "pass": 1
+    },
+    "episode_end": {
+      "angle_limit": 14077,
+      "runtime_error": 800,
+      "horizon": 395,
+      "cart_limit": 1368,
+      "invalid_action": 8,
+      "init_error": 8
+    },
+    "pass@1": 0.00047709923664122136,
+    "pass@4": 0.0019083969465648854
+  },
+  "by_split": {
+    "test": {
+      "tasks": 7,
+      "samples": 112,
+      "mean_reward": 0.04655080308152345,
+      "ran_rate": 0.9910714285714286,
+      "violation_rate": 0.008928571428571428,
+      "episode_survival": 0.02702702702702703,
+      "status": {
+        "fail": 105,
+        "violation": 1,
+        "runtime_error": 3,
+        "partial": 2,
+        "invalid_action": 1
+      },
+      "episode_end": {
+        "angle_limit": 778,
+        "runtime_error": 24,
+        "horizon": 24,
+        "cart_limit": 54,
+        "invalid_action": 8
+      },
+      "pass@1": 0.0,
+      "pass@4": 0.0
+    },
+    "test_ood": {
+      "tasks": 4,
+      "samples": 64,
+      "mean_reward": 0.013810866100153729,
+      "ran_rate": 0.984375,
+      "violation_rate": 0.0,
+      "episode_survival": 0.0,
+      "status": {
+        "fail": 57,
+        "runtime_error": 5,
+        "init_error": 1,
+        "load_error": 1
+      },
+      "episode_end": {
+        "angle_limit": 336,
+        "runtime_error": 40,
+        "init_error": 8,
+        "cart_limit": 100,
+        "horizon": 20
+      },
+      "pass@1": 0.0,
+      "pass@4": 0.0
+    },
+    "train": {
+      "tasks": 60,
+      "samples": 960,
+      "mean_reward": 0.05071186687228936,
+      "ran_rate": 0.99375,
+      "violation_rate": 0.005208333333333333,
+      "episode_survival": 0.023715932914046122,
+      "status": {
+        "fail": 890,
+        "runtime_error": 51,
+        "load_error": 1,
+        "partial": 12,
+        "pass": 1,
+        "violation": 5
+      },
+      "episode_end": {
+        "angle_limit": 6433,
+        "runtime_error": 408,
+        "cart_limit": 610,
+        "horizon": 181
+      },
+      "pass@1": 0.0010416666666666667,
+      "pass@4": 0.004166666666666667
+    },
+    "train_heldout": {
+      "tasks": 60,
+      "samples": 960,
+      "mean_reward": 0.049351823960981714,
+      "ran_rate": 0.99375,
+      "violation_rate": 0.004166666666666667,
+      "episode_survival": 0.022274633123689727,
+      "status": {
+        "fail": 901,
+        "runtime_error": 41,
+        "load_error": 2,
+        "partial": 12,
+        "violation": 4
+      },
+      "episode_end": {
+        "angle_limit": 6530,
+        "runtime_error": 328,
+        "cart_limit": 604,
+        "horizon": 170
+      },
+      "pass@1": 0.0,
+      "pass@4": 0.0
+    }
+  },
+  "by_family": {
+    "balance": {
+      "tasks": 43,
+      "samples": 688,
+      "mean_reward": 0.05249380481502952,
+      "ran_rate": 0.9941860465116279,
+      "violation_rate": 0.0014534883720930232,
+      "episode_survival": 0.02631578947368421,
+      "status": {
+        "fail": 625,
+        "violation": 1,
+        "runtime_error": 48,
+        "partial": 10,
+        "invalid_action": 1,
+        "load_error": 3
+      },
+      "episode_end": {
+        "angle_limit": 4499,
+        "runtime_error": 384,
+        "horizon": 144,
+        "cart_limit": 437,
+        "invalid_action": 8
+      },
+      "pass@1": 0.0,
+      "pass@4": 0.0
+    },
+    "double_balance": {
+      "tasks": 2,
+      "samples": 32,
+      "mean_reward": 0.01166015625,
+      "ran_rate": 1.0,
+      "violation_rate": 0.0,
+      "episode_survival": 0.0,
+      "status": {
+        "fail": 28,
+        "runtime_error": 3,
+        "init_error": 1
+      },
+      "episode_end": {
+        "angle_limit": 224,
+        "runtime_error": 24,
+        "init_error": 8
+      },
+      "pass@1": 0.0,
+      "pass@4": 0.0
+    },
+    "robust_balance": {
+      "tasks": 42,
+      "samples": 672,
+      "mean_reward": 0.0497276406348884,
+      "ran_rate": 1.0,
+      "violation_rate": 0.0,
+      "episode_survival": 0.018229166666666668,
+      "status": {
+        "fail": 654,
+        "partial": 4,
+        "runtime_error": 13,
+        "pass": 1
+      },
+      "episode_end": {
+        "angle_limit": 4799,
+        "cart_limit": 375,
+        "horizon": 98,
+        "runtime_error": 104
+      },
+      "pass@1": 0.001488095238095238,
+      "pass@4": 0.005952380952380952
+    },
+    "swing_up": {
+      "tasks": 1,
+      "samples": 16,
+      "mean_reward": 0.019981745650614918,
+      "ran_rate": 1.0,
+      "violation_rate": 0.0,
+      "episode_survival": 0.0,
+      "status": {
+        "fail": 15,
+        "runtime_error": 1
+      },
+      "episode_end": {
+        "cart_limit": 100,
+        "horizon": 20,
+        "runtime_error": 8
+      },
+      "pass@1": 0.0,
+      "pass@4": 0.0
+    },
+    "track": {
+      "tasks": 42,
+      "samples": 672,
+      "mean_reward": 0.04723529899655587,
+      "ran_rate": 0.9866071428571429,
+      "violation_rate": 0.013392857142857142,
+      "episode_survival": 0.025075414781297135,
+      "status": {
+        "fail": 617,
+        "runtime_error": 34,
+        "violation": 9,
+        "partial": 12
+      },
+      "episode_end": {
+        "angle_limit": 4443,
+        "cart_limit": 456,
+        "runtime_error": 272,
+        "horizon": 133
+      },
+      "pass@1": 0.0,
+      "pass@4": 0.0
+    },
+    "triple_balance": {
+      "tasks": 1,
+      "samples": 16,
+      "mean_reward": 0.01194140625,
+      "ran_rate": 0.9375,
+      "violation_rate": 0.0,
+      "episode_survival": 0.0,
+      "status": {
+        "fail": 14,
+        "runtime_error": 1,
+        "load_error": 1
+      },
+      "episode_end": {
+        "angle_limit": 112,
+        "runtime_error": 8
+      },
+      "pass@1": 0.0,
+      "pass@4": 0.0
+    }
+  },
+  "meta": {
+    "name": "roihu-14b-step100",
+    "backend": "openai",
+    "model": "grpo",
+    "adapter": "outputs/grpo-14b/checkpoint-100",
+    "samples": 16,
+    "temperature": 0.7,
+    "split": "all",
+    "sandbox": "subprocess",
+    "gen_seconds": 332.5,
+    "grade_seconds": 10.1
+  }
+}
