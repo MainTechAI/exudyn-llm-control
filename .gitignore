@@ -7,3 +7,6 @@ outputs/
 logs/
 graded/
 *.egg-info/
+
+# personal notes (cluster cheatsheet)
+ROIHU_CHEATSHEET.md

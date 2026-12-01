@@ -5,6 +5,7 @@
 # Training settings (defaults in brackets):
 #   STEPS (200), PROMPTS_PER_STEP (4), NUM_GENERATIONS (8), MAX_COMPLETION (1536), TRAIN_EPISODES (4),
 #   TRAIN_TEMPERATURE (1.0), VLLM_TRAIN_MEM (0.35; share of GPU memory for vLLM during training, ~0.45 for 14B),
+#   MICRO_BATCH (= NUM_GENERATIONS; completions per backward pass, 2 for 14B to fit memory),
 #   SAVE_STEPS (50), TRAIN_EXTRA (more train_grpo.py flags)
 # Evaluation: EVAL_CHECKPOINTS (1 = also evaluate every saved checkpoint, for a learning curve on held-out tasks),
 #   and the settings of slurm/eval_roihu.sh (EVAL_SAMPLES, EVAL_SPLIT, ...).
@@ -37,6 +38,7 @@ echo "=== GRPO training"
     export RANK=0 LOCAL_RANK=0 WORLD_SIZE=1 MASTER_ADDR=localhost MASTER_PORT=$((29500 + SLURM_JOB_ID % 1000))
     python3 scripts/train_grpo.py --model "$MODEL" --max-steps "$STEPS" \
         --num-generations "${NUM_GENERATIONS:-8}" --prompts-per-step "${PROMPTS_PER_STEP:-4}" \
+        ${MICRO_BATCH:+--micro-batch "$MICRO_BATCH"} \
         --max-completion-length "${MAX_COMPLETION:-1536}" --train-episodes "${TRAIN_EPISODES:-4}" \
         --temperature "${TRAIN_TEMPERATURE:-1.0}" --lr 1e-5 --workers "$WORKERS" \
         --use-vllm --vllm-gpu-memory "${VLLM_TRAIN_MEM:-0.35}" \

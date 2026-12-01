@@ -91,6 +91,10 @@ def main():
     ap.add_argument("--lr", type=float, default=1e-5)
     ap.add_argument("--num-generations", type=int, default=8, help="group size G")
     ap.add_argument("--prompts-per-step", type=int, default=2)
+    ap.add_argument("--micro-batch", type=int, default=None,
+                    help="completions per forward/backward pass (default: num_generations). Smaller saves GPU "
+                         "memory (the logits over the whole vocabulary are the big item); the optimizer step still "
+                         "sees num_generations x prompts_per_step completions")
     ap.add_argument("--max-completion-length", type=int, default=1024)
     ap.add_argument("--n-generated", type=int, default=200, help="generated train tasks per family")
     ap.add_argument("--train-episodes", type=int, default=4, help="episodes per grade during training")
@@ -143,14 +147,21 @@ def main():
     peft_config = LoraConfig(r=args.lora_r, lora_alpha=args.lora_alpha, lora_dropout=0.05,
                              target_modules="all-linear", task_type="CAUSAL_LM")
 
+    per_step = args.num_generations * args.prompts_per_step          # completions per optimizer step
+    micro = args.micro_batch or args.num_generations
+    if per_step % micro:
+        sys.exit(f"--micro-batch {micro} must divide num_generations x prompts_per_step = {per_step}")
+    accum = per_step // micro
+    print(f"[train] {per_step} completions per step = {accum} passes of {micro}", flush=True)
+
     cfg_kwargs = dict(
         output_dir=str(out),
         max_steps=args.max_steps,
         learning_rate=args.lr,
         lr_scheduler_type="constant_with_warmup",
         warmup_steps=5,
-        per_device_train_batch_size=args.num_generations,   # one prompt group per micro-batch
-        gradient_accumulation_steps=args.prompts_per_step,  # -> prompts_per_step groups per step
+        per_device_train_batch_size=micro,                  # completions per forward/backward pass
+        gradient_accumulation_steps=accum,                  # -> prompts_per_step groups per optimizer step
         num_generations=args.num_generations,
         max_completion_length=args.max_completion_length,
         temperature=args.temperature,
