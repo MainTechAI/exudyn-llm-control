@@ -93,6 +93,7 @@ class EpisodeResult:
     reason: str               # horizon | cart_limit | angle_limit | non_finite | <controller error kind>
     steps: int
     metrics: dict
+    error: str = ""           # controller exception text when reason is a controller error kind
 
 
 def run_episode(sc: Scenario, controller, seed: int) -> EpisodeResult:
@@ -144,8 +145,13 @@ def run_episode(sc: Scenario, controller, seed: int) -> EpisodeResult:
                 break
     except ControllerError as e:
         reason = e.kind
-    return score_episode(sc, reason, steps, np.array(log_x), np.array(log_ang), np.array(log_absang),
-                         np.array(log_u), target)
+        error = str(e.detail)[:300]   # the exception text, e.g. "UnboundLocalError: ..." (kept for reports)
+    else:
+        error = ""
+    res = score_episode(sc, reason, steps, np.array(log_x), np.array(log_ang), np.array(log_absang),
+                        np.array(log_u), target)
+    res.error = error
+    return res
 
 
 def _clip01(v: float) -> float:

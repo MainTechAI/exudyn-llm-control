@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -64,6 +65,13 @@ def main():
     md.append("\nHow episodes ended (`horizon` = survived):\n\n| end | share |\n|---|---|")
     for k, v in ep.most_common():
         md.append(f"| {k} | {100 * v / tot:.1f}% |")
+    errs = Counter(f"{r['status']}: {re.sub(r'[0-9]+(?:[.][0-9]+)?', 'N', r.get('detail') or '')[:120]}"
+                   for r in rows if r["status"] in ("load_error", "init_error", "runtime_error", "invalid_action",
+                                                    "timeout", "crash") and r.get("detail"))
+    if errs:
+        md.append("\nMost common controller errors (numbers replaced by N):\n\n| error | count |\n|---|---|")
+        for k, v in errs.most_common(12):
+            md.append(f"| `{k.replace('|', '/')}` | {v} |")
     md.append("\nReading guide: `angle_limit` within the first second usually means a sign error in the "
               "angle feedback; `cart_limit` after a long run usually means the cart-position feedback has the "
               "intuitive but wrong sign; survival with low reward usually means chattering or a steady offset.\n")

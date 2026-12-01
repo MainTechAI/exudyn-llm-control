@@ -65,18 +65,23 @@ def run_episodes(task: Task, code: str, sandbox: Sandbox, episodes: int | None =
                 eps.append({"score": 0.0, "survived": False, "reason": fatal, "steps": 0})
                 continue
             r = run_episode(task.scenario, ctrl, base + i)
-            eps.append({"score": r.score, "survived": r.survived, "reason": r.reason, "steps": r.steps,
-                        **{k_: v for k_, v in r.metrics.items() if isinstance(v, (int, float))}})
+            ep = {"score": r.score, "survived": r.survived, "reason": r.reason, "steps": r.steps,
+                  **{k_: v for k_, v in r.metrics.items() if isinstance(v, (int, float))}}
+            if r.error:
+                ep["error"] = r.error
+            eps.append(ep)
             if r.reason in FATAL:
                 fatal = r.reason
     reward = float(np.mean([e["score"] for e in eps]))
     reasons = [e["reason"] for e in eps]
     status = next((s for s in FATAL + CODE_ERRORS if s in reasons), None)
-    if status is None:
-        if not all(e["survived"] for e in eps):
-            status = "fail"
-        else:
-            status = "pass" if reward >= task.pass_threshold else "partial"
+    if status is not None:  # surface the first controller error message at the top level too
+        detail = next((e["error"] for e in eps if e.get("error")), "")
+        return GradeResult(task.id, reward, status, episodes=eps, detail=detail)
+    if not all(e["survived"] for e in eps):
+        status = "fail"
+    else:
+        status = "pass" if reward >= task.pass_threshold else "partial"
     return GradeResult(task.id, reward, status, episodes=eps)
 
 

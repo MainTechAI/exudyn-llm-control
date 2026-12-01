@@ -9,7 +9,9 @@ start_vllm() {
     VLLM_PORT=$((8000 + ${SLURM_JOB_ID:-0} % 1000))   # per-job port: several jobs can share a node
     VLLM_URL=http://127.0.0.1:$VLLM_PORT/v1
     VLLM_MODEL=$model
-    local args=(--host 127.0.0.1 --port "$VLLM_PORT" --max-model-len 8192 --gpu-memory-utilization 0.85 --seed 0)
+    # VLLM_MAX_LEN: context length (prompt + answer); raise it for reasoning models with long thinking
+    local args=(--host 127.0.0.1 --port "$VLLM_PORT" --max-model-len "${VLLM_MAX_LEN:-8192}"
+                --gpu-memory-utilization 0.85 --seed 0)
     if [ -n "$adapter" ]; then
         [ -d "$adapter" ] || { echo "adapter not found: $adapter" >&2; return 1; }
         args+=(--enable-lora --max-lora-rank 64 --lora-modules "grpo=$adapter")
@@ -84,5 +86,8 @@ run_eval() {
 print_job_header() {
     local pv
     pv=$(python3 -c "from exuctrl.prompts import PROMPT_VERSION as v; print(v)")
-    echo "job ${SLURM_JOB_ID:-local} | $* | prompt v$pv | commit $(git rev-parse --short HEAD) | $(nproc) cores | $(uname -m)"
+    # CPU count from the process affinity, not nproc: nproc honours OMP_NUM_THREADS, which CSC's module sets to 1
+    local cores
+    cores=$(python3 -c "import os; print(len(os.sched_getaffinity(0)))")
+    echo "job ${SLURM_JOB_ID:-local} | $* | prompt v$pv | commit $(git rev-parse --short HEAD) | $cores cores | $(uname -m)"
 }
