@@ -1,22 +1,46 @@
 # Running on CSC Roihu
 
-Templates, not tested on Roihu yet: check module versions with `module avail` and set your project.
+Batch jobs for Roihu-GPU (NVIDIA GH200 nodes, 72 aarch64 Grace cores per GPU). The setup follows CSC's
+recommendation: CSC's `python-vllm` module (includes PyTorch) plus a small venv on top. **Do not create conda
+environments on CSC's file systems**; CSC has deprecated them ([CSC docs](https://docs.csc.fi/support/tutorials/conda/)).
 
-| Script | Node | What |
-|---|---|---|
-| `bench_vllm_gpu.sh` | Roihu-GPU, 1x GH200 | serve a model with vLLM, generate + grade the benchmark on the node's 72 Grace cores |
-| `bench_sizes.sh` | submits the above for a list of models | Qwen 0.5B -> 7B comparison |
-| `grade_array_cpu.sh` | Roihu-CPU job array | grade a big completions file in N parallel shards (decoupled from generation) |
-| `train_grpo_gpu.sh` | Roihu-GPU, 1x GH200 | GRPO + LoRA; rewards graded on the node's CPU cores |
+| Script | What |
+|---|---|
+| `setup_roihu.sh` | once, on the GPU login node: venv in `/projappl`, install, download models to `/scratch` |
+| `test_roihu.sh` | 15-min `gputest` job: tests + references on ARM, grading, vLLM server, 3 GRPO steps |
+| `eval_roihu.sh` | benchmark one model, optionally with a trained LoRA adapter |
+| `bench_sizes.sh` | submits `eval_roihu.sh` for the Qwen2.5-Coder 0.5B → 7B baselines |
+| `train_roihu.sh` | baseline → GRPO (vLLM colocate) → after-eval → reports, one job |
+| `env_roihu.sh`, `lib_roihu.sh` | shared environment and helpers (vLLM server start/stop, `run_eval`) |
+| `grade_array_cpu.sh` | Roihu-CPU job array for grading big completion files. **Not ported yet** (x86 side, own venv) |
 
-Notes
-* Roihu-GPU nodes are **aarch64** (Grace CPU). Exudyn publishes aarch64 wheels (checked: 1.14.6 for
-  cp311). Install the project in a venv on top of the PyTorch module:
-  `module load python-pytorch/2.10 && python -m venv --system-site-packages ~/venvs/exuctrl &&
-   source ~/venvs/exuctrl/bin/activate && pip install -e ".[eval,train]"`
-* vLLM on GH200: if no CSC module/container provides it, `pip install vllm` may need a matching CUDA/
-  aarch64 wheel. Fallback that always works: `--backend hf` in eval.py (slower, same results).
-* No Docker on HPC: use `--sandbox subprocess` (process split + rlimits), or Apptainer via
-  `--sandbox prefix` with `EXUCTRL_PREFIX="apptainer exec --containall --cleanenv sandbox.sif"`.
-* Grading is CPU-bound (Exudyn + one child process per graded controller): give it the cores,
-  `--workers $SLURM_CPUS_PER_TASK`.
+## Steps
+
+```bash
+ssh <csc-username>@roihu-gpu.csc.fi           # needs the day's SSH certificate from MyCSC
+mkdir -p /projappl/project_XXXXXXX/$USER && cd /projappl/project_XXXXXXX/$USER
+git clone https://github.com/<you>/exudyn-llm-control.git && cd exudyn-llm-control
+
+bash slurm/setup_roihu.sh project_XXXXXXX                      # ~10 min incl. ~25 GB of models
+sbatch --account=project_XXXXXXX slurm/test_roihu.sh           # must end with "=== all checks passed"
+bash slurm/bench_sizes.sh project_XXXXXXX                      # baselines, one job per model
+MODEL=Qwen/Qwen2.5-Coder-3B-Instruct TAG=3b sbatch --account=project_XXXXXXX slurm/train_roihu.sh
+```
+
+Logs go to `logs/<job-name>-<jobid>.out` (vLLM server logs to `logs/vllm-*.log`), results to `runs/`,
+training outputs (adapter, curves, every training rollout) to `outputs/grpo-<TAG>/`.
+
+## How it works
+
+* **Generation** for evals uses a vLLM OpenAI-compatible server started inside the job (`start_vllm` in
+  `lib_roihu.sh`, one port per job so jobs can share a node). Trained adapters are served with vLLM's LoRA
+  support, so before and after use the same sampler. `EVAL_BACKEND=hf` switches to plain transformers if needed.
+* **Training** generates with vLLM in TRL's colocate mode (`--use-vllm`) and grades on the node's CPU cores.
+* **Grading** is CPU-bound (one Exudyn simulation per episode, one sandboxed child process per controller).
+  64 of the 72 cores grade (`WORKERS`); the rest are left for vLLM and the trainer.
+* Python steps run directly in the batch step, not via `srun`: recent Slurm versions don't pass
+  `--cpus-per-task` on to `srun` steps, and grading would end up on one core.
+* Compute nodes may have no internet: models are downloaded on the login node and jobs run with `HF_HUB_OFFLINE=1`.
+* No Docker on HPC: grading uses `--sandbox subprocess` (process split + rlimits).
+
+Cost: GPU partitions bill 200 BU per GPU-hour; CPU and memory are not billed separately.

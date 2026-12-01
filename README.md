@@ -82,9 +82,14 @@ python scripts/report.py runs/<a>.jsonl runs/<b>.jsonl --out runs/compare.md
 ## Scale-out on CSC Roihu
 Use CSC's Python module plus a small venv on top, not conda
 ([CSC: conda environments are deprecated on its file systems](https://docs.csc.fi/support/tutorials/conda/)).
-See `slurm/README.md`. Generation runs on a GH200 node (vLLM), and grading runs on that node's 72 Grace
-cores or as a CPU job array (`scripts/grade_rollouts.py` shards). There's also a GRPO + LoRA training
-template. `slurm/bench_sizes.sh` submits the Qwen 0.5B → 7B comparison.
+See [`slurm/README.md`](slurm/README.md). Generation runs on a GH200 node (vLLM), grading on that node's
+72 Grace cores. In short:
+```bash
+bash slurm/setup_roihu.sh project_XXXXXXX                      # once: venv + model downloads
+sbatch --account=project_XXXXXXX slurm/test_roihu.sh           # 15-min smoke test
+bash slurm/bench_sizes.sh project_XXXXXXX                      # Qwen2.5-Coder 0.5B → 7B baselines
+MODEL=Qwen/Qwen2.5-Coder-3B-Instruct TAG=3b sbatch --account=project_XXXXXXX slurm/train_roihu.sh
+```
 
 ## Layout
 ```
@@ -99,7 +104,7 @@ exuctrl/tasks.py         families, procedural generator, splits
 exuctrl/prompts.py       prompt builder (versioned)
 tasks/<family>/          task.json + ref.py
 scripts/                 eval, report, grade_rollouts (sharded), train_grpo, validate_refs, dump_prompts
-slurm/                   Roihu templates
+slurm/                   CSC Roihu jobs: setup, smoke test, eval, size sweep, train
 ```
 
 ## Limitations / next steps
