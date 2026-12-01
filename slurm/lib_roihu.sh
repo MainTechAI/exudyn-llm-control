@@ -16,12 +16,14 @@ start_vllm() {
         VLLM_MODEL=grpo
     fi
     VLLM_LOG=logs/vllm-${SLURM_JOB_ID:-local}-$(date +%s).log
+    # setsid: the server and its engine child processes get their own process group, so stop_vllm can
+    # stop all of them. Killing only the main process leaves the engine holding the GPU memory.
     if command -v vllm >/dev/null; then
-        vllm serve "$model" "${args[@]}" > "$VLLM_LOG" 2>&1 &
+        setsid vllm serve "$model" "${args[@]}" > "$VLLM_LOG" 2>&1 &
     else
-        python3 -m vllm.entrypoints.openai.api_server --model "$model" "${args[@]}" > "$VLLM_LOG" 2>&1 &
+        setsid python3 -m vllm.entrypoints.openai.api_server --model "$model" "${args[@]}" > "$VLLM_LOG" 2>&1 &
     fi
-    VLLM_PID=$!
+    VLLM_PID=$!   # also the process group id (setsid does not fork here: a background job is no group leader)
     local i
     for i in $(seq 1 90); do
         if curl -sf "$VLLM_URL/models" >/dev/null 2>&1; then
@@ -39,12 +41,25 @@ start_vllm() {
     return 1
 }
 
+# Stops the server and all its processes, then waits until the GPU memory is actually released
+# (the next step, e.g. training with its own vLLM, needs it).
 stop_vllm() {
-    if [ -n "$VLLM_PID" ]; then
-        kill "$VLLM_PID" 2>/dev/null
-        wait "$VLLM_PID" 2>/dev/null || true
-        VLLM_PID=
-    fi
+    [ -n "$VLLM_PID" ] || return 0
+    kill -TERM -- "-$VLLM_PID" 2>/dev/null || kill -TERM "$VLLM_PID" 2>/dev/null
+    local i used
+    for i in $(seq 1 60); do
+        kill -0 -- "-$VLLM_PID" 2>/dev/null || break   # whole group gone
+        sleep 2
+    done
+    kill -KILL -- "-$VLLM_PID" 2>/dev/null || true      # anything left after 2 min
+    wait "$VLLM_PID" 2>/dev/null || true
+    for i in $(seq 1 60); do
+        used=$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits 2>/dev/null | head -n 1)
+        [ -z "$used" ] || [ "$used" -lt 2048 ] && break
+        sleep 2
+    done
+    echo "vLLM stopped; GPU memory in use: ${used:-?} MiB"
+    VLLM_PID=
 }
 
 # run_eval NAME MODEL [ADAPTER_DIR]
