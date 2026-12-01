@@ -1,0 +1,39 @@
+{
+  "family": "triple_balance",
+  "difficulty": 5,
+  "holdout_family": true,
+  "pass_threshold": 0.75,
+  "episodes": 8,
+  "base": {
+    "kind": "balance",
+    "cart_mass": 1.0,
+    "link_masses": [
+      0.1,
+      0.1,
+      0.1
+    ],
+    "link_lengths": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "max_force": 80.0,
+    "dt": 0.01,
+    "horizon": 10.0,
+    "cart_limit": 6.0,
+    "angle_limit_deg": 25.0,
+    "randomize": 0.1,
+    "ic_x": 0.05,
+    "ic_angle": 0.02,
+    "ic_xd": 0.05,
+    "ic_angd": 0.05,
+    "noise_angle": 0.001,
+    "noise_angd": 0.01,
+    "x_tol": 0.2,
+    "angle_tol_deg": 3.0,
+    "du_tol": 0.3
+  },
+  "test_variants": [
+    {}
+  ]
+}

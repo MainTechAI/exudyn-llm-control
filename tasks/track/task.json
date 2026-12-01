@@ -1,0 +1,79 @@
+{
+  "family": "track",
+  "difficulty": 2,
+  "holdout_family": false,
+  "pass_threshold": 0.85,
+  "episodes": 8,
+  "base": {
+    "kind": "track",
+    "cart_mass": 1.0,
+    "link_masses": [
+      0.1
+    ],
+    "link_lengths": [
+      1.0
+    ],
+    "max_force": 15.0,
+    "dt": 0.02,
+    "horizon": 10.0,
+    "cart_limit": 2.0,
+    "angle_limit_deg": 20.0,
+    "randomize": 0.2,
+    "ic_x": 0.1,
+    "ic_angle": 0.05,
+    "ic_xd": 0.1,
+    "ic_angd": 0.1,
+    "target_range": [
+      -1.0,
+      1.0
+    ],
+    "x_tol": 0.1,
+    "angle_tol_deg": 2.0,
+    "du_tol": 0.25
+  },
+  "generator": {
+    "cart_mass": [
+      0.5,
+      2.0
+    ],
+    "link_masses": [
+      [
+        0.05,
+        0.4
+      ]
+    ],
+    "link_lengths": [
+      [
+        0.5,
+        1.5
+      ]
+    ],
+    "max_force": [
+      12.0,
+      30.0
+    ]
+  },
+  "test_variants": [
+    {
+      "target_range": [
+        0.9,
+        1.5
+      ],
+      "cart_limit": 2.0
+    },
+    {
+      "cart_mass": 1.5,
+      "link_masses": [
+        0.3
+      ],
+      "link_lengths": [
+        1.8
+      ],
+      "max_force": 25.0,
+      "target_range": [
+        -1.2,
+        1.2
+      ]
+    }
+  ]
+}

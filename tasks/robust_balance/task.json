@@ -1,0 +1,85 @@
+{
+  "family": "robust_balance",
+  "difficulty": 3,
+  "holdout_family": false,
+  "pass_threshold": 0.8,
+  "episodes": 8,
+  "base": {
+    "kind": "balance",
+    "cart_mass": 1.0,
+    "link_masses": [
+      0.1
+    ],
+    "link_lengths": [
+      1.0
+    ],
+    "max_force": 15.0,
+    "dt": 0.02,
+    "horizon": 10.0,
+    "cart_limit": 1.8,
+    "angle_limit_deg": 20.0,
+    "randomize": 0.2,
+    "ic_x": 0.1,
+    "ic_angle": 0.08,
+    "ic_xd": 0.1,
+    "ic_angd": 0.1,
+    "push_prob": 0.01,
+    "push_force": 0.3,
+    "latency_steps": 1,
+    "x_tol": 0.2,
+    "angle_tol_deg": 4.0,
+    "du_tol": 0.3
+  },
+  "generator": {
+    "cart_mass": [
+      0.5,
+      2.0
+    ],
+    "link_masses": [
+      [
+        0.08,
+        0.4
+      ]
+    ],
+    "link_lengths": [
+      [
+        0.6,
+        1.5
+      ]
+    ],
+    "max_force": [
+      12.0,
+      30.0
+    ],
+    "latency_steps": {
+      "int": [
+        1,
+        2
+      ]
+    },
+    "push_force": [
+      0.1,
+      0.4
+    ]
+  },
+  "test_variants": [
+    {
+      "latency_steps": 3,
+      "push_force": 0.4
+    },
+    {
+      "cart_mass": 1.0,
+      "link_masses": [
+        0.3
+      ],
+      "link_lengths": [
+        0.7
+      ],
+      "max_force": 20.0,
+      "latency_steps": 2,
+      "push_force": 0.6,
+      "cart_friction": 0.5,
+      "joint_friction": 0.005
+    }
+  ]
+}

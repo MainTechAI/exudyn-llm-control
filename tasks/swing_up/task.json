@@ -1,0 +1,33 @@
+{
+  "family": "swing_up",
+  "difficulty": 4,
+  "holdout_family": true,
+  "pass_threshold": 0.85,
+  "episodes": 8,
+  "base": {
+    "kind": "swing_up",
+    "cart_mass": 1.0,
+    "link_masses": [
+      0.1
+    ],
+    "link_lengths": [
+      1.0
+    ],
+    "max_force": 10.0,
+    "dt": 0.02,
+    "horizon": 12.0,
+    "cart_limit": 2.5,
+    "randomize": 0.2,
+    "ic_hanging": true,
+    "ic_x": 0.1,
+    "ic_angle": 0.1,
+    "ic_xd": 0.1,
+    "ic_angd": 0.1,
+    "x_tol": 0.1,
+    "du_tol": 0.25,
+    "upright_deg": 10.0
+  },
+  "test_variants": [
+    {}
+  ]
+}

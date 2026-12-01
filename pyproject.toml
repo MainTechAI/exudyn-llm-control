@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "exuctrl"
+version = "0.1.0"
+description = "LLM control-engineering RL environment and benchmark on Exudyn multibody simulation"
+requires-python = ">=3.10"
+dependencies = ["exudyn>=1.11", "numpy>=1.26", "scipy>=1.11"]
+
+[project.optional-dependencies]
+eval = ["openai>=1.40"]
+train = ["torch", "transformers>=4.56", "trl>=0.23", "peft>=0.17", "datasets>=3.0", "accelerate"]
+dev = ["pytest>=8", "pytest-xdist"]
+
+[tool.setuptools]
+packages = ["exuctrl"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
