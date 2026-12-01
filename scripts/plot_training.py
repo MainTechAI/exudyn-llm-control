@@ -44,6 +44,10 @@ def main():
         rew = [h["reward"] for h in hist]
         axes[0].plot(steps, rew, color="#9ab", lw=1, label="mean reward (per step)")
         axes[0].plot(steps, smooth(rew), color="#246", lw=2, label="smoothed")
+        ev = [h.get("env/eval_reward") for h in hist]
+        if hist and all(v is not None for v in ev) and any(abs(a - b) > 1e-9 for a, b in zip(ev, rew)):
+            # shaped training reward differs from the benchmark score: show the benchmark score too
+            axes[0].plot(steps, smooth(ev), color="#2a7", lw=2, label="benchmark score (smoothed)")
         if hist and "reward_std" in hist[0]:
             axes[0].plot(steps, smooth([h["reward_std"] for h in hist]), color="#c63", lw=1.5, label="within-group std")
         axes[0].set_xlabel("step"); axes[0].set_ylabel("reward"); axes[0].set_ylim(0, 1)
