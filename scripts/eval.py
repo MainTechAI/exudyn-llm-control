@@ -18,6 +18,7 @@ import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -115,13 +116,23 @@ def main():
     ap.add_argument("--no-thinking", action="store_true")
     ap.add_argument("--sandbox", default="subprocess", choices=["subprocess", "docker", "prefix", "auto"])
     ap.add_argument("--workers", type=int, default=os.cpu_count() or 4, help="parallel grader processes")
+    ap.add_argument("--heldout-generated", type=int, default=0,
+                    help="also evaluate N generated instances per family that GRPO training never sees "
+                         "(indices from --heldout-offset on), reported as split 'train_heldout'")
+    ap.add_argument("--heldout-offset", type=int, default=200,
+                    help="first unseen generated index = train_grpo.py --n-generated (default 200)")
     ap.add_argument("--name", default=None)
     ap.add_argument("--out-dir", default="runs")
     args = ap.parse_args()
 
     split = None if args.split == "all" else args.split.split(",")
-    tasks = load_tasks(split=split, families=args.families.split(",") if args.families else None,
-                       n_generated=args.n_generated)
+    fams = args.families.split(",") if args.families else None
+    tasks = load_tasks(split=split, families=fams, n_generated=args.n_generated)
+    if args.heldout_generated:
+        # same generator and distribution as training, but instances training never saw:
+        # separates "learned the task" from "memorised the training instances"
+        gen = load_tasks(split="train", families=fams, n_generated=args.heldout_offset + args.heldout_generated)
+        tasks += [replace(t, split="train_heldout") for t in gen if int(t.id.rsplit("/g", 1)[1]) >= args.heldout_offset]
     if not tasks:
         sys.exit("no tasks selected")
     name = args.name or f"{args.backend}-{(args.model or 'ref').replace('/', '_')}-{time.strftime('%Y%m%d-%H%M%S')}"

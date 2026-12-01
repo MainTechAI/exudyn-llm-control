@@ -10,7 +10,8 @@ environments on CSC's file systems**; CSC has deprecated them ([CSC docs](https:
 | `test_roihu.sh` | 15-min `gputest` job: tests + references on ARM, grading, vLLM server, 3 GRPO steps |
 | `eval_roihu.sh` | benchmark one model, optionally with a trained LoRA adapter |
 | `bench_sizes.sh` | submits `eval_roihu.sh` for the Qwen2.5-Coder 0.5B → 7B baselines |
-| `train_roihu.sh` | baseline → GRPO (vLLM colocate) → after-eval → reports, one job |
+| `train_test_roihu.sh` | 15-min check before a long run: real training settings, seconds per step, peak GPU memory |
+| `train_roihu.sh` | baseline → GRPO (vLLM colocate) → checkpoint evals (learning curve) → after-eval → reports |
 | `env_roihu.sh`, `lib_roihu.sh` | shared environment and helpers (vLLM server start/stop, `run_eval`) |
 | `grade_array_cpu.sh` | Roihu-CPU job array for grading big completion files. **Not ported yet** (x86 side, own venv) |
 
@@ -36,6 +37,10 @@ training outputs (adapter, curves, every training rollout) to `outputs/grpo-<TAG
   `lib_roihu.sh`, one port per job so jobs can share a node). Trained adapters are served with vLLM's LoRA
   support, so before and after use the same sampler. `EVAL_BACKEND=hf` switches to plain transformers if needed.
 * **Training** generates with vLLM in TRL's colocate mode (`--use-vllm`) and grades on the node's CPU cores.
+  For 14B models give vLLM more memory (`VLLM_TRAIN_MEM=0.45`); `train_test_roihu.sh` shows whether it fits.
+* **Evaluation splits:** `train` = generated instances that training also uses (g0-g19), `train_heldout` = generated
+  instances training never sees (g200+, same distribution), `test` = hand-made harder variants, `test_ood` = families
+  never trained on. Compare before/after on `train_heldout` and `test`; `train` alone can be memorisation.
 * **Grading** is CPU-bound (one Exudyn simulation per episode, one sandboxed child process per controller).
   64 of the 72 cores grade (`WORKERS`); the rest are left for vLLM and the trainer.
 * Python steps run directly in the batch step, not via `srun`: recent Slurm versions don't pass

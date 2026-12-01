@@ -67,10 +67,12 @@ stop_vllm() {
 # run_eval NAME MODEL [ADAPTER_DIR]
 # Benchmark with the same settings everywhere, so runs are comparable. Generation uses a vLLM server
 # (EVAL_BACKEND=vllm, default) or plain transformers (EVAL_BACKEND=hf, slower fallback).
-# Settings: EVAL_SPLIT (all), EVAL_SAMPLES (8), EVAL_MAX_TOKENS (2048), EVAL_EXTRA (more eval.py flags).
+# Settings: EVAL_SPLIT (all), EVAL_SAMPLES (8), EVAL_MAX_TOKENS (2048), EVAL_EXTRA (more eval.py flags),
+# EVAL_HELDOUT (20 generated instances per family that training never sees, split 'train_heldout'; 0 = off).
 run_eval() {
     local name=$1 model=$2 adapter=$3
     local common=(--split "${EVAL_SPLIT:-all}" --samples "${EVAL_SAMPLES:-8}" --max-tokens "${EVAL_MAX_TOKENS:-2048}"
+                  --heldout-generated "${EVAL_HELDOUT:-20}"
                   --temperature 0.7 --sandbox subprocess --workers "$WORKERS" --name "$name")
     if [ "${EVAL_BACKEND:-vllm}" = "hf" ]; then
         python3 scripts/eval.py --backend hf --model "$model" ${adapter:+--adapter "$adapter"} "${common[@]}" $EVAL_EXTRA

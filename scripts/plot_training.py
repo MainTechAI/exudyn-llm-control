@@ -51,16 +51,26 @@ def main():
 
     rl = run / "train_rollouts.jsonl"
     if rl.exists():
+        code_errors = {"load_error", "init_error", "runtime_error", "invalid_action", "timeout", "crash"}
         by_step = defaultdict(Counter)
+        surv = defaultdict(lambda: [0, 0])   # step -> [episodes survived, episodes]
         for line in rl.open(encoding="utf-8"):
             r = json.loads(line)
-            by_step[r["step"] or 0][r["status"]] += 1
+            k = r["step"] or 0
+            st = r["status"]
+            by_step[k]["code error (crash)" if st in code_errors else st] += 1
+            for e in r.get("episodes") or []:
+                surv[k][0] += bool(e.get("survived"))
+                surv[k][1] += 1
         steps = sorted(by_step)
-        for s, c in [("pass", "#2a7"), ("partial", "#9b5"), ("fail", "#c63"), ("runtime_error", "#e90"),
-                     ("violation", "#a3a"), ("no_code", "#888"), ("timeout", "#36c")]:
+        for s, c in [("pass", "#2a7"), ("partial", "#9b5"), ("fail", "#c63"), ("code error (crash)", "#e90"),
+                     ("violation", "#a3a"), ("no_code", "#888")]:
             ys = [by_step[k][s] / max(1, sum(by_step[k].values())) for k in steps]
             if any(ys):
                 axes[1].plot(steps, smooth(ys), label=s, color=c, lw=1.8)
+        ys = [surv[k][0] / max(1, surv[k][1]) for k in steps]
+        if any(ys):
+            axes[1].plot(steps, smooth(ys), label="episodes survived", color="#246", lw=1.8, ls="--")
         axes[1].set_xlabel("step"); axes[1].set_ylabel("share of completions"); axes[1].set_ylim(0, 1)
         axes[1].set_title("Outcome mix during training"); axes[1].legend(frameon=False, fontsize=8)
 

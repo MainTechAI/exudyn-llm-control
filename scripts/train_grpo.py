@@ -42,6 +42,10 @@ def completion_text(c) -> str:
     return str(c)
 
 
+# Answers whose code did not run properly (as opposed to running and letting the pendulum fall)
+CODE_ERROR_STATUSES = ("load_error", "init_error", "runtime_error", "invalid_action", "timeout", "crash")
+
+
 class ExudynControlReward:
     """Callable reward function for TRL. Grades in a persistent process pool and logs every rollout."""
 
@@ -62,8 +66,10 @@ class ExudynControlReward:
         log_metric = kwargs.get("log_metric")  # available in recent TRL versions
         if log_metric is not None:
             n = len(results)
-            for s in ("pass", "partial", "fail", "runtime_error", "violation", "no_code", "timeout"):
+            for s in ("pass", "partial", "fail", "init_error", "runtime_error", "load_error", "invalid_action",
+                      "violation", "no_code", "timeout", "crash"):
                 log_metric(f"env/{s}_rate", status.get(s, 0) / n)
+            log_metric("env/code_error_rate", sum(status.get(s, 0) for s in CODE_ERROR_STATUSES) / n)
             eps = [e for r in results for e in r.episodes]
             if eps:
                 log_metric("env/episode_survival", sum(e["survived"] for e in eps) / len(eps))
@@ -96,8 +102,12 @@ def main():
     ap.add_argument("--sandbox", default="subprocess", choices=["subprocess", "docker", "prefix", "auto"])
     ap.add_argument("--workers", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--use-vllm", action="store_true", help="vLLM colocate generation (Linux only)")
+    ap.add_argument("--vllm-gpu-memory", type=float, default=0.35,
+                    help="share of GPU memory for colocated vLLM (weights + KV cache); raise for 14B+ models")
     ap.add_argument("--no-thinking", action="store_true", help="enable_thinking=False in chat template (Qwen3)")
     ap.add_argument("--save-steps", type=int, default=50)
+    ap.add_argument("--save-total-limit", type=int, default=3,
+                    help="checkpoints to keep (raise it to evaluate intermediate checkpoints afterwards)")
     ap.add_argument("--report-to", default="none", help="none | wandb | tensorboard")
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()
@@ -150,7 +160,7 @@ def main():
         fp16=cuda and not bf16,
         logging_steps=1,
         save_steps=args.save_steps,
-        save_total_limit=3,
+        save_total_limit=args.save_total_limit,
         report_to=args.report_to,
         log_completions=True,
         num_completions_to_print=1,
@@ -159,7 +169,7 @@ def main():
         use_vllm=args.use_vllm,
     )
     if args.use_vllm:
-        cfg_kwargs.update(vllm_mode="colocate", vllm_gpu_memory_utilization=0.35)
+        cfg_kwargs.update(vllm_mode="colocate", vllm_gpu_memory_utilization=args.vllm_gpu_memory)
     if args.no_thinking:
         cfg_kwargs["chat_template_kwargs"] = {"enable_thinking": False}
     config = GRPOConfig(**cfg_kwargs)

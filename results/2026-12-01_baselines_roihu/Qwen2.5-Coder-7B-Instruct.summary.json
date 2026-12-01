@@ -1,0 +1,248 @@
+{
+  "overall": {
+    "tasks": 71,
+    "samples": 568,
+    "mean_reward": 0.011110172240402238,
+    "ran_rate": 0.9278169014084507,
+    "violation_rate": 0.061619718309859156,
+    "episode_survival": 0.0028462998102466793,
+    "status": {
+      "fail": 228,
+      "runtime_error": 260,
+      "violation": 35,
+      "init_error": 36,
+      "load_error": 6,
+      "invalid_action": 3
+    },
+    "episode_end": {
+      "angle_limit": 1755,
+      "runtime_error": 2080,
+      "init_error": 288,
+      "cart_limit": 49,
+      "invalid_action": 24,
+      "horizon": 20
+    },
+    "pass@1": 0.0,
+    "pass@4": 0.0
+  },
+  "by_split": {
+    "test": {
+      "tasks": 7,
+      "samples": 56,
+      "mean_reward": 0.007341964285714286,
+      "ran_rate": 0.9642857142857143,
+      "violation_rate": 0.03571428571428571,
+      "episode_survival": 0.0,
+      "status": {
+        "fail": 22,
+        "runtime_error": 26,
+        "violation": 2,
+        "init_error": 6
+      },
+      "episode_end": {
+        "angle_limit": 176,
+        "runtime_error": 208,
+        "init_error": 48
+      },
+      "pass@1": 0.0,
+      "pass@4": 0.0
+    },
+    "test_ood": {
+      "tasks": 4,
+      "samples": 32,
+      "mean_reward": 0.001543110327410656,
+      "ran_rate": 0.8125,
+      "violation_rate": 0.0625,
+      "episode_survival": 0.0,
+      "status": {
+        "runtime_error": 17,
+        "fail": 5,
+        "init_error": 4,
+        "violation": 2,
+        "load_error": 4
+      },
+      "episode_end": {
+        "runtime_error": 136,
+        "angle_limit": 32,
+        "init_error": 32,
+        "horizon": 8
+      },
+      "pass@1": 0.0,
+      "pass@4": 0.0
+    },
+    "train": {
+      "tasks": 60,
+      "samples": 480,
+      "mean_reward": 0.012187600629315272,
+      "ran_rate": 0.93125,
+      "violation_rate": 0.06458333333333334,
+      "episode_survival": 0.003355704697986577,
+      "status": {
+        "fail": 201,
+        "runtime_error": 217,
+        "init_error": 26,
+        "violation": 31,
+        "load_error": 2,
+        "invalid_action": 3
+      },
+      "episode_end": {
+        "angle_limit": 1547,
+        "runtime_error": 1736,
+        "init_error": 208,
+        "cart_limit": 49,
+        "invalid_action": 24,
+        "horizon": 12
+      },
+      "pass@1": 0.0,
+      "pass@4": 0.0
+    }
+  },
+  "by_family": {
+    "balance": {
+      "tasks": 23,
+      "samples": 184,
+      "mean_reward": 0.009186684782608695,
+      "ran_rate": 0.8695652173913043,
+      "violation_rate": 0.13043478260869565,
+      "episode_survival": 0.0,
+      "status": {
+        "fail": 80,
+        "runtime_error": 73,
+        "violation": 24,
+        "init_error": 7
+      },
+      "episode_end": {
+        "angle_limit": 630,
+        "runtime_error": 584,
+        "init_error": 56,
+        "cart_limit": 10
+      },
+      "pass@1": 0.0,
+      "pass@4": 0.0
+    },
+    "double_balance": {
+      "tasks": 2,
+      "samples": 16,
+      "mean_reward": 0.0030468749999999997,
+      "ran_rate": 0.9375,
+      "violation_rate": 0.0625,
+      "episode_survival": 0.0,
+      "status": {
+        "runtime_error": 9,
+        "fail": 4,
+        "init_error": 2,
+        "violation": 1
+      },
+      "episode_end": {
+        "runtime_error": 72,
+        "angle_limit": 32,
+        "init_error": 16
+      },
+      "pass@1": 0.0,
+      "pass@4": 0.0
+    },
+    "robust_balance": {
+      "tasks": 22,
+      "samples": 176,
+      "mean_reward": 0.019014052852678015,
+      "ran_rate": 0.9602272727272727,
+      "violation_rate": 0.03409090909090909,
+      "episode_survival": 0.008875739644970414,
+      "status": {
+        "runtime_error": 83,
+        "fail": 83,
+        "init_error": 1,
+        "load_error": 1,
+        "invalid_action": 2,
+        "violation": 6
+      },
+      "episode_end": {
+        "runtime_error": 664,
+        "angle_limit": 613,
+        "init_error": 8,
+        "cart_limit": 39,
+        "invalid_action": 16,
+        "horizon": 12
+      },
+      "pass@1": 0.0,
+      "pass@4": 0.0
+    },
+    "swing_up": {
+      "tasks": 1,
+      "samples": 8,
+      "mean_reward": 7.869130964262457e-05,
+      "ran_rate": 0.875,
+      "violation_rate": 0.0,
+      "episode_survival": 0.0,
+      "status": {
+        "runtime_error": 5,
+        "load_error": 1,
+        "fail": 1,
+        "init_error": 1
+      },
+      "episode_end": {
+        "runtime_error": 40,
+        "horizon": 8,
+        "init_error": 8
+      },
+      "pass@1": 0.0,
+      "pass@4": 0.0
+    },
+    "track": {
+      "tasks": 22,
+      "samples": 176,
+      "mean_reward": 0.006956676136363637,
+      "ran_rate": 0.9772727272727273,
+      "violation_rate": 0.017045454545454544,
+      "episode_survival": 0.0,
+      "status": {
+        "runtime_error": 87,
+        "fail": 60,
+        "init_error": 24,
+        "load_error": 1,
+        "violation": 3,
+        "invalid_action": 1
+      },
+      "episode_end": {
+        "runtime_error": 696,
+        "angle_limit": 480,
+        "init_error": 192,
+        "invalid_action": 8
+      },
+      "pass@1": 0.0,
+      "pass@4": 0.0
+    },
+    "triple_balance": {
+      "tasks": 1,
+      "samples": 8,
+      "mean_reward": 0.0,
+      "ran_rate": 0.5,
+      "violation_rate": 0.125,
+      "episode_survival": 0.0,
+      "status": {
+        "load_error": 3,
+        "init_error": 1,
+        "runtime_error": 3,
+        "violation": 1
+      },
+      "episode_end": {
+        "init_error": 8,
+        "runtime_error": 24
+      },
+      "pass@1": 0.0,
+      "pass@4": 0.0
+    }
+  },
+  "meta": {
+    "name": "roihu-base-Qwen2.5-Coder-7B-Instruct",
+    "backend": "openai",
+    "model": "Qwen/Qwen2.5-Coder-7B-Instruct",
+    "adapter": null,
+    "samples": 8,
+    "temperature": 0.7,
+    "split": "all",
+    "sandbox": "subprocess",
+    "gen_seconds": 39.0,
+    "grade_seconds": 4.7
+  }
+}
