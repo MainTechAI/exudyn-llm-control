@@ -9,7 +9,8 @@ prismatic cart, revolute rod links, relative angles).
 **Headline result:** no open model up to 32B solves it out of the box (best pass@1 1.8%). 300 GRPO steps on
 Qwen2.5-Coder-14B raise episode survival from 4% to 68% on unseen task instances and from 1% to 56% on harder
 hand-made variants, without reward hacking, but by collapsing onto an angle-only PID that cannot hold the cart
-at its target, so pass rates stay low. See [Results](#results).
+at its target, so pass rates stay low. Neither a cart-weighted training reward nor multi-turn simulation feedback
+breaks that plateau: the missing piece is control knowledge, not effort or information. See [Results](#results).
 
 ```
 prompt (plant + conventions + task) ──► LLM ──► def make_controller(p): ... return control
@@ -115,7 +116,7 @@ uses `scipy.linalg.solve_continuous_are` correctly. Nothing comes close on the d
 
 ![GRPO training curve, Qwen2.5-Coder-14B](results/2026-12-02_grpo-14b_roihu/training.png)
 
-### Conclusions
+### What the GRPO run learned
 
 1. **RL clearly improves balancing, and it transfers.** Survival on unseen instances (`train_heldout`) follows the
    training instances step for step, so this is not memorisation, and the harder `test` variants (friction,
@@ -136,9 +137,69 @@ uses `scipy.linalg.solve_continuous_are` correctly. Nothing comes close on the d
 5. **No reward hacking.** All 9,600 training answers were checked: 31 rule violations (syntax errors, `__dict__`
    access, a disallowed import) and one infinite loop, all scored 0; every high-reward answer reads the sensors.
 
-Caveats: one training run (one seed); `test` has 7 tasks (112 answers) and `test_ood` 4 tasks.
-Details, reports and per-checkpoint summaries: [`results/`](results/) ([baselines](results/2026-12-01_baselines_roihu/NOTES.md),
-[GRPO 14B](results/2026-12-02_grpo-14b_roihu/NOTES.md)).
+### Run 2: a cart-weighted training reward does not break the plateau
+
+A second run continued from run 1 for 200 steps with three training-only changes (evaluation unchanged): a
+smooth, heavier cart-position term in the training reward (the benchmark's cart score is 0 for any drift beyond
+0.1 m, so it gives no signal for drifting 0.2 m instead of 0.5 m), a KL penalty (β = 0.04) towards the base model
+to counter the collapse, and temperature 1.0.
+
+| | survival, train_heldout | pass@1, train_heldout | survival, test | median cart drift |
+|---|---|---|---|---|
+| run 1 end (start of run 2) | 68% | 2.4% | 56% | 0.51 m |
+| run 2 end | 59% | 1.1% | 43% | 0.50 m |
+
+It did not help. Only 29 of 6,400 training answers (0.45%) used the cart position at all; the episodes in which the
+cart stayed near the target were mostly angle-only controllers that happened to drift little, so the shaped reward
+rewarded luck. Temperature 1.0 brought crashes back (28% of samples), and the KL term stayed too small to matter.
+Shaping a score cannot teach a behaviour the policy almost never produces.
+
+### Multi-turn with simulation feedback, without training
+
+Can models fix their controllers when they see what goes wrong? Each conversation got up to 3 answers, with a
+factual test-run summary after each (see [Multi-turn evaluation](#multi-turn-evaluation-with-simulation-feedback));
+131 tasks × 8 conversations per model.
+
+| model | pass@1 turn 1 → 2 → 3 | survival turn 1 → 3 | pass@3 of 3 independent attempts |
+|---|---|---|---|
+| Qwen2.5-Coder-7B | 0 → 0 → 0 | 0% → 0% | 0 |
+| Qwen2.5-Coder-14B | 0.3% → 0.2% → 0.3% | 1% → 2% | 0.9% |
+| Qwen2.5-Coder-32B | 0.4% → 0.3% → 0.3% | 0% → 1% | 1.1% |
+| 14B + run-1 GRPO adapter | 2.4% → 1.4% → 0.9% | 66% → 54% | 6.4% |
+
+* **Feedback fixes code, not control.** The models act on it (75–99% of later turns change the code). About 21% of
+  crashing answers run after one round of feedback, including roughly a quarter of the hallucinated
+  `scipy.linalg.lqr` calls, but nearly all of them then fall. Of the answers that ran but fell, fewer than 3%
+  survive longer after feedback: the trajectory shows the force pushing the same way as the lean, and the models do
+  not infer the sign error from it.
+* **It hurts the trained model.** Told that the cart drifts (cart score 0.00), only 17 of 409 controllers added
+  cart control, mostly ad hoc (feedforward terms, sliding mode); their survival fell from 97% to 22%. The rest
+  re-tuned their gains and lost survival too. Feedback is sometimes misread ("the angle error is also high" with an
+  angle score of 0.96).
+* **Independent attempts beat repair** at the same number of attempts for every model, as Olausson et al. (2024)
+  and RLEF (Gehring et al.) found for code: untrained models use execution feedback to fix bugs, not solutions.
+
+### Summary
+
+| question | answer |
+|---|---|
+| Can current open models (≤ 32B) write robust controllers from a plant description? | No. Best pass@1 1.8%; the larger ones pick the right method (LQR) but hallucinate APIs and get the sign convention wrong. |
+| Does single-turn GRPO help? | Yes for staying upright (survival 4% → 68% on unseen instances, 1% → 56% on harder variants), no for full control: the policy collapses onto an angle-only PID that cannot hold the cart. |
+| Does a reward weighted towards the cart fix that? | No. The needed behaviour appears in < 0.5% of samples, so there is nothing to reinforce. |
+| Does simulation feedback fix it at inference time? | No. It repairs crashes but not control, and hurts the trained model. |
+| Reward hacking? | None found in the 16,000 training answers of both runs. |
+
+The common thread: the plateau is a **control-knowledge** gap (the counter-intuitive sign of the cart feedback, or a
+principled full-state design), not a lack of signal or information. Outcome-based RL can only amplify what the policy
+already produces sometimes. The next step would be to make correct full-state controllers common before RL, e.g.
+expert iteration on a targeted pool of passing answers (from many samples, a stronger reasoning model and multi-turn
+repairs), then GRPO, possibly with multi-turn RL so the model learns to use feedback (as in RLEF / MURPHY).
+
+Caveats: one run per configuration (one seed); `test` has 7 tasks (112 answers) and `test_ood` 4 tasks.
+Details, reports and per-checkpoint summaries in [`results/`](results/):
+[baselines](results/2026-12-01_baselines_roihu/NOTES.md), [GRPO run 1](results/2026-12-02_grpo-14b_roihu/NOTES.md),
+[run 2](results/2026-12-03_grpo-14b-run2_roihu/NOTES.md),
+[multi-turn feedback](results/2026-12-03_multiturn-feedback_roihu/NOTES.md).
 
 ## Quick start (Linux / WSL)
 For your own machine. Requires [conda](https://conda-forge.org/download/) (Miniforge or Miniconda).
@@ -226,14 +287,10 @@ results/                 notes, reports and curves of the runs in Results
 ```
 
 ## Limitations / next steps
-* Training is single-turn. Multi-turn *evaluation* with simulation feedback exists (see above); training the model
-  to use that feedback (repair prompts with GRPO, then full multi-turn RL as in RLEF / MURPHY) is the next step.
-  The GRPO run above shows why it matters: the trained model's cart drifts away, which one test run reveals at once.
-* Single-turn GRPO collapses onto the simplest template that survives. A second run that continued from it with a
-  smoother, heavier cart-position term in the training reward, a KL penalty towards the base model and temperature
-  1.0 did not help (survival on unseen instances 68% → 59%): only 0.45% of samples used cart feedback at all, so
-  the shaped reward mostly rewarded lucky initial conditions. See
-  [`results/2026-12-03_grpo-14b-run2_roihu`](results/2026-12-03_grpo-14b-run2_roihu/NOTES.md).
+* Training is single-turn and outcome-only, and stalls at an angle-only PID (see [Summary](#summary)). Not tried
+  yet: expert iteration / rejection-sampling fine-tuning to make full-state controllers common before RL, and
+  multi-turn RL with the simulation feedback (RLEF, MURPHY). Untrained models do not benefit from the feedback.
+* One seed per configuration, and small `test` / `test_ood` splits (7 and 4 tasks).
 * Only cart-pendulums so far. Next is a hydraulic crane or excavator boom (Exudyn hydraulic actuators,
   closed kinematic loops), and an MJCF/MuJoCo backend for one family to show the benchmark isn't tied to one simulator.
 * Scores depend on the tolerances in `task.json`. They are calibrated so the references score ≥ 0.85–0.98.
