@@ -3,7 +3,8 @@
 #   MODEL=Qwen/Qwen2.5-Coder-7B-Instruct sbatch --account=project_XXXXXXX slurm/eval_roihu.sh
 #   MODEL=... ADAPTER=outputs/grpo-3b/final NAME=roihu-after-3b sbatch --account=project_XXXXXXX slurm/eval_roihu.sh
 # Optional: NAME (default roihu-<model>), EVAL_SPLIT (all), EVAL_SAMPLES (8), EVAL_MAX_TOKENS (2048),
-#           EVAL_BACKEND (vllm | hf), EVAL_EXTRA (more eval.py flags, e.g. "--no-thinking").
+#           EVAL_BACKEND (vllm | hf), EVAL_EXTRA (more eval.py flags, e.g. "--no-thinking"),
+#           EVAL_TURNS (1; >1 = multi-turn with simulation feedback, set VLLM_MAX_LEN=16384 too).
 #SBATCH --job-name=exuctrl-eval
 #SBATCH --partition=gpumedium
 #SBATCH --ntasks=1

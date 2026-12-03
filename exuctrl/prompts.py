@@ -86,5 +86,17 @@ def make_controller(p):
 Rules: you may import only numpy, scipy (linalg, signal) and math. No file, network or process access. make_controller may take up to 2 s; each control call must return within a few milliseconds."""
 
 
+FEEDBACK_PROMPT_VERSION = "1"   # wording of the multi-turn feedback message (see feedback_message)
+
+
+def feedback_message(feedback_text: str) -> str:
+    """User turn that returns simulation feedback in multi-turn evaluation. The first turn of a multi-turn
+    conversation is exactly build_messages(task), so turn 1 is the single-turn benchmark."""
+    return ("Your controller was run in the simulator on a test episode:\n\n" + feedback_text + "\n\n"
+            "The final evaluation uses new episodes with randomised physics, initial states, noise and disturbances, "
+            "so the controller has to be robust, not tuned to this single run. Improve it if needed. Answer with "
+            "exactly one complete ```python code block that defines make_controller(p).")
+
+
 def build_messages(task: Task) -> list[dict]:
     return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user_message(task)}]

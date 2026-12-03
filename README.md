@@ -161,6 +161,35 @@ python scripts/eval.py --backend openai --base-url http://localhost:8000/v1 --mo
 python scripts/report.py runs/<a>.jsonl runs/<b>.jsonl --out runs/compare.md
 ```
 
+## Multi-turn evaluation with simulation feedback
+`--turns K` turns the benchmark into an engineering loop: after each answer, the controller is run on a **test
+episode** and the model gets the outcome back as text, then may revise its controller, up to K answers.
+
+```
+turn 1:  task prompt (identical to the single-turn benchmark) ──► controller v1
+         test run on the nominal plant ──► feedback text ──► controller v2 ──► ... ──► controller vK
+every turn's controller is graded on the hidden randomised episodes (never shown to the model)
+```
+
+* **Feedback = facts, not fixes** ([`exuctrl/feedback.py`](exuctrl/feedback.py)): how the episode ended and when,
+  the exception for a crash, the score components against their tolerances, force statistics and an
+  11-row trajectory table (t, x, link angles, u). It never says what to change.
+* **No leak of the scored episodes:** the test plant is the nominal plant from the prompt (no mass/length
+  randomisation) with its own fixed seeds; the controller still runs in the sandboxed child process.
+* **Fair comparison:** turn 1 *is* the single-turn benchmark. Every turn is graded with the same seeds per
+  conversation, and the report compares pass@1 after K turns with pass@K of K independent turn-1 samples, the
+  same number of attempts without feedback, following
+  [Olausson et al., ICLR 2024](https://arxiv.org/abs/2306.09896): self-repair often gains little once its cost
+  is counted, and feedback quality decides.
+* Results add a `multiturn` block to the summary and a per-turn section to the report (turn metrics,
+  turn-1 → turn-K outcome transitions, one example conversation with the feedback the model saw).
+
+```bash
+python scripts/eval.py --backend openai --base-url http://localhost:8000/v1 --model Qwen/Qwen2.5-Coder-14B-Instruct \
+    --split all --samples 8 --turns 3                 # vLLM server with --max-model-len 16384
+python scripts/eval.py --backend ref --turns 2        # pipeline smoke test
+```
+
 ## Scale-out on CSC Roihu
 Use CSC's Python module plus a small venv on top, not conda
 ([CSC: conda environments are deprecated on its file systems](https://docs.csc.fi/support/tutorials/conda/)).
@@ -174,6 +203,7 @@ MODEL=Qwen/Qwen2.5-Coder-14B-Instruct VLLM_TRAIN_MEM=0.45 MICRO_BATCH=1 \
   sbatch --account=project_XXXXXXX slurm/train_test_roihu.sh    # 15 min: does it fit, seconds per step
 MODEL=Qwen/Qwen2.5-Coder-14B-Instruct TAG=14b STEPS=300 VLLM_TRAIN_MEM=0.45 MICRO_BATCH=1 TRAIN_TEMPERATURE=0.8 \
   EVAL_SAMPLES=16 sbatch --account=project_XXXXXXX slurm/train_roihu.sh   # the run in Results (~6 h)
+bash slurm/bench_feedback.sh project_XXXXXXX                   # multi-turn with feedback, 7B/14B/32B (+ run-1 adapter)
 ```
 
 ## Layout
@@ -186,7 +216,9 @@ exuctrl/runner_child.py  the child: loads the submission, CPU budgets, JSON prot
 exuctrl/static_checks.py AST rules
 exuctrl/grader.py        status logic, ParallelGrader (process pool)
 exuctrl/tasks.py         families, procedural generator, splits
-exuctrl/prompts.py       prompt builder (versioned)
+exuctrl/prompts.py       prompt builder (versioned), multi-turn feedback message
+exuctrl/feedback.py      test run on the nominal plant -> factual feedback text (multi-turn)
+exuctrl/multiturn.py     multi-turn loop: generate -> feedback -> revise, per-turn grading and metrics
 tasks/<family>/          task.json + ref.py
 scripts/                 eval, report, grade_rollouts (sharded), train_grpo, validate_refs, dump_prompts
 slurm/                   CSC Roihu jobs: setup, smoke test, eval, size sweep, train test, train
@@ -194,11 +226,14 @@ results/                 notes, reports and curves of the runs in Results
 ```
 
 ## Limitations / next steps
-* Single-turn. The natural next step is multi-turn and agentic: the model gets a `simulate()` tool with
-  trajectories and failure reasons, and can iterate, as an engineer tuning a controller would. The GRPO run
-  above shows why: the trained model's cart drifts away, which a single simulation would reveal at once.
-* Single-turn GRPO collapses onto the simplest template that survives. Planned: a training reward that weights
-  cart-position quality more (evaluation unchanged), a KL penalty to keep the policy diverse, and longer training.
+* Training is single-turn. Multi-turn *evaluation* with simulation feedback exists (see above); training the model
+  to use that feedback (repair prompts with GRPO, then full multi-turn RL as in RLEF / MURPHY) is the next step.
+  The GRPO run above shows why it matters: the trained model's cart drifts away, which one test run reveals at once.
+* Single-turn GRPO collapses onto the simplest template that survives. A second run that continued from it with a
+  smoother, heavier cart-position term in the training reward, a KL penalty towards the base model and temperature
+  1.0 did not help (survival on unseen instances 68% → 59%): only 0.45% of samples used cart feedback at all, so
+  the shaped reward mostly rewarded lucky initial conditions. See
+  [`results/2026-12-03_grpo-14b-run2_roihu`](results/2026-12-03_grpo-14b-run2_roihu/NOTES.md).
 * Only cart-pendulums so far. Next is a hydraulic crane or excavator boom (Exudyn hydraulic actuators,
   closed kinematic loops), and an MJCF/MuJoCo backend for one family to show the benchmark isn't tied to one simulator.
 * Scores depend on the tolerances in `task.json`. They are calibrated so the references score ≥ 0.85–0.98.

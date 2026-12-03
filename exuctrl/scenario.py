@@ -94,9 +94,12 @@ class EpisodeResult:
     steps: int
     metrics: dict
     error: str = ""           # controller exception text when reason is a controller error kind
+    trace: dict | None = None  # only with run_episode(record=True): per control step t, x, link angles (deg), u
 
 
-def run_episode(sc: Scenario, controller, seed: int) -> EpisodeResult:
+def run_episode(sc: Scenario, controller, seed: int, record: bool = False) -> EpisodeResult:
+    """Simulate one episode. record=True also returns the trajectory (for feedback); it does not change the
+    simulation, the random draws or the score."""
     rng = np.random.default_rng(seed)
     n, nq = sc.n_links, sc.n_links + 1
     phys = sc.nominal_physics().scaled(rng, sc.randomize)
@@ -112,6 +115,7 @@ def run_episode(sc: Scenario, controller, seed: int) -> EpisodeResult:
 
     steps = int(round(sc.horizon / sc.dt))
     log_x, log_ang, log_absang, log_u = [], [], [], []
+    trace = {"t": [], "x": [], "angles_deg": [], "u": []} if record else None
     queue = [0.0] * sc.latency_steps
     reason = "horizon"
     try:
@@ -134,6 +138,11 @@ def run_episode(sc: Scenario, controller, seed: int) -> EpisodeResult:
                 break
             x, ang = state[0], state[1:nq]
             absang = wrap(np.cumsum(ang))
+            if trace is not None:   # state at the end of this control period, and the force commanded for it
+                trace["t"].append(round((k + 1) * sc.dt, 6))
+                trace["x"].append(float(x))
+                trace["angles_deg"].append([float(v) for v in np.degrees(wrap(ang))])
+                trace["u"].append(u)
             log_x.append(x)
             log_ang.append(float(np.max(np.abs(wrap(ang)))))
             log_absang.append(float(np.max(np.abs(absang))))
@@ -151,6 +160,7 @@ def run_episode(sc: Scenario, controller, seed: int) -> EpisodeResult:
     res = score_episode(sc, reason, steps, np.array(log_x), np.array(log_ang), np.array(log_absang),
                         np.array(log_u), target)
     res.error = error
+    res.trace = trace
     return res
 
 

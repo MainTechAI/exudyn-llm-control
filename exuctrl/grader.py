@@ -123,6 +123,21 @@ class ParallelGrader:
             return [grade(t, c, self.sandbox, **kw) for t, c in pairs]
         return list(self._ensure().map(_grade_job, [(t, c, self.sandbox, kw) for t, c in pairs]))
 
+    def grade_each(self, items) -> list[GradeResult]:
+        """items: (task, completion, kwargs) with per-item options, e.g. a seed per conversation."""
+        jobs = [(t, c, self.sandbox, kw) for t, c, kw in items]
+        if self.workers <= 1:
+            return [_grade_job(j) for j in jobs]
+        return list(self._ensure().map(_grade_job, jobs))
+
+    def feedback(self, pairs, **kw) -> list[dict]:
+        """Simulation feedback (see feedback.py) for (task, completion) pairs, in the same worker pool."""
+        from .feedback import feedback_job
+        jobs = [(t, c, self.sandbox, kw) for t, c in pairs]
+        if self.workers <= 1:
+            return [feedback_job(j) for j in jobs]
+        return list(self._ensure().map(feedback_job, jobs))
+
     def close(self):
         if self._pool is not None:
             self._pool.shutdown(cancel_futures=True)

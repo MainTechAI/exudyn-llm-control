@@ -10,6 +10,7 @@ environments on CSC's file systems**; CSC has deprecated them ([CSC docs](https:
 | `test_roihu.sh` | 15-min `gputest` job: tests + references on ARM, grading, vLLM server, 3 GRPO steps |
 | `eval_roihu.sh` | benchmark one model, optionally with a trained LoRA adapter |
 | `bench_sizes.sh` | submits `eval_roihu.sh` for the Qwen2.5-Coder 0.5B → 7B baselines |
+| `bench_feedback.sh` | multi-turn evals with simulation feedback (`EVAL_TURNS=3`): Coder 7B/14B/32B and 14B + run-1 adapter |
 | `train_test_roihu.sh` | 15-min check before a long run: real training settings, seconds per step, peak GPU memory |
 | `train_roihu.sh` | baseline → GRPO (vLLM colocate) → checkpoint evals (learning curve) → after-eval → reports |
 | `env_roihu.sh`, `lib_roihu.sh` | shared environment and helpers (vLLM server start/stop, `run_eval`) |

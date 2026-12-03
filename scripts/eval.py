@@ -25,6 +25,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from exuctrl import ParallelGrader, build_messages, load_tasks, make_sandbox  # noqa: E402
 from exuctrl.metrics import format_summary, summarize  # noqa: E402
+from exuctrl.multiturn import conversation_rows, format_turns, run_multiturn, summarize_turns  # noqa: E402
+from exuctrl.prompts import PROMPT_VERSION  # noqa: E402
 
 
 def sampler_ref(tasks, n, args):
@@ -94,6 +96,40 @@ def sampler_hf(tasks, n, args):
 SAMPLERS = {"ref": sampler_ref, "openai": sampler_openai, "hf": sampler_hf}
 
 
+# ----------------------------------------------------------------------------- multi-turn (--turns > 1)
+# chat(list of message lists, turn index) -> completions in the same order
+
+def chat_openai(args):
+    from openai import OpenAI
+    client = OpenAI(base_url=args.base_url, api_key=os.environ.get(args.api_key_env, "none"),
+                    timeout=args.request_timeout, max_retries=3)
+    extra = {"chat_template_kwargs": {"enable_thinking": False}} if args.no_thinking else None
+
+    def chat(message_lists, turn):
+        def one(job):
+            i, msgs = job
+            for attempt in range(3):
+                try:
+                    r = client.chat.completions.create(model=args.model, messages=msgs, temperature=args.temperature,
+                                                       top_p=args.top_p, max_tokens=args.max_tokens,
+                                                       seed=args.seed + i + 100_003 * turn, extra_body=extra)
+                    return r.choices[0].message.content or ""
+                except Exception as e:  # noqa: BLE001  (e.g. context too long: the turn counts as "no code")
+                    if attempt == 2:
+                        print(f"[warn] conversation {i} turn {turn + 1}: {e}", file=sys.stderr)
+                        return ""
+                    time.sleep(3 * 2 ** attempt)
+        with ThreadPoolExecutor(max_workers=args.concurrency) as ex:
+            return list(ex.map(one, enumerate(message_lists)))
+    return chat
+
+
+def chat_ref(tasks, samples):
+    """Reference solutions at every turn (pipeline smoke test for --turns)."""
+    refs = [f"```python\n{t.ref_source}```" for t in tasks for _ in range(samples)]
+    return lambda message_lists, turn: refs[:len(message_lists)]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--backend", choices=SAMPLERS, required=True)
@@ -121,9 +157,15 @@ def main():
                          "(indices from --heldout-offset on), reported as split 'train_heldout'")
     ap.add_argument("--heldout-offset", type=int, default=200,
                     help="first unseen generated index = train_grpo.py --n-generated (default 200)")
+    ap.add_argument("--turns", type=int, default=1,
+                    help="multi-turn: after each answer the model gets simulation feedback on a test episode and may "
+                         "revise its controller, up to TURNS answers (1 = the single-turn benchmark). Backends: openai, ref")
+    ap.add_argument("--feedback-episodes", type=int, default=1, help="test episodes per feedback (multi-turn)")
     ap.add_argument("--name", default=None)
     ap.add_argument("--out-dir", default="runs")
     args = ap.parse_args()
+    if args.turns > 1 and args.backend == "hf":
+        sys.exit("--turns > 1 needs --backend openai (e.g. a vLLM server) or ref")
 
     split = None if args.split == "all" else args.split.split(",")
     fams = args.families.split(",") if args.families else None
@@ -142,32 +184,60 @@ def main():
           file=sys.stderr)
 
     t0 = time.time()
-    completions = SAMPLERS[args.backend](tasks, args.samples, args)
-    t_gen = time.time() - t0
-    by_id = {t.id: t for t in tasks}
-    pairs = [(by_id[tid], c) for tid, cs in completions.items() for c in cs]
-    with ParallelGrader(make_sandbox(args.sandbox), workers=args.workers) as g:
-        results = g.grade(pairs, episodes=args.episodes)
+    if args.turns > 1:
+        rows, t_gen = run_multiturn_eval(tasks, args, name)
+    else:
+        completions = SAMPLERS[args.backend](tasks, args.samples, args)
+        t_gen = time.time() - t0
+        by_id = {t.id: t for t in tasks}
+        pairs = [(by_id[tid], c) for tid, cs in completions.items() for c in cs]
+        with ParallelGrader(make_sandbox(args.sandbox), workers=args.workers) as g:
+            results = g.grade(pairs, episodes=args.episodes)
 
-    rows, counter = [], {}
-    for (task, comp), res in zip(pairs, results):
-        i = counter.get(task.id, 0)
-        counter[task.id] = i + 1
-        rows.append({"run": name, "model": args.model, "adapter": args.adapter, "task_id": task.id,
-                     "family": task.family, "split": task.split, "difficulty": task.difficulty, "sample": i,
-                     "completion": comp, **res.to_dict()})
+        rows, counter = [], {}
+        for (task, comp), res in zip(pairs, results):
+            i = counter.get(task.id, 0)
+            counter[task.id] = i + 1
+            rows.append({"run": name, "model": args.model, "adapter": args.adapter, "task_id": task.id,
+                         "family": task.family, "split": task.split, "difficulty": task.difficulty, "sample": i,
+                         "completion": comp, **res.to_dict()})
     path = out_dir / f"{name}.jsonl"
     with path.open("w", encoding="utf-8") as f:
         for r in rows:
             f.write(json.dumps(r) + "\n")
     summary = summarize(rows)
-    summary["meta"] = {"name": name, "backend": args.backend, "model": args.model, "adapter": args.adapter,
-                       "samples": args.samples, "temperature": args.temperature, "split": args.split,
-                       "sandbox": args.sandbox, "gen_seconds": round(t_gen, 1),
-                       "grade_seconds": round(time.time() - t0 - t_gen, 1)}
+    summary["meta"] = {"name": name, "prompt_version": PROMPT_VERSION, "backend": args.backend, "model": args.model,
+                       "adapter": args.adapter, "samples": args.samples, "temperature": args.temperature,
+                       "split": args.split, "sandbox": args.sandbox, "turns": args.turns,
+                       "gen_seconds": round(t_gen, 1), "grade_seconds": round(time.time() - t0 - t_gen, 1)}
+    if args.turns > 1:
+        summary["multiturn"] = summarize_turns(rows)
+        summary["meta"]["feedback_episodes"] = args.feedback_episodes
     (out_dir / f"{name}.summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(format_summary(summary))
+    if args.turns > 1:
+        print("\n" + format_turns(summary["multiturn"]))
     print(f"\n[eval] rollouts -> {path}", file=sys.stderr)
+
+
+def run_multiturn_eval(tasks, args, name):
+    """Generate, feed back and grade --turns turns; rows in the single-turn format plus a 'turns' list."""
+    chat = chat_ref(tasks, args.samples) if args.backend == "ref" else chat_openai(args)
+    t_gen = 0.0
+
+    def timed_chat(message_lists, turn):
+        nonlocal t_gen
+        t = time.time()
+        out = chat(message_lists, turn)
+        t_gen += time.time() - t
+        return out
+
+    with ParallelGrader(make_sandbox(args.sandbox), workers=args.workers) as g:
+        convs = run_multiturn(tasks, args.samples, timed_chat, g, turns=args.turns,
+                              feedback_episodes=args.feedback_episodes, episodes=args.episodes, seed=args.seed,
+                              log=lambda s: print(f"[eval] {s}", file=sys.stderr, flush=True))
+    rows = conversation_rows(convs, {"run": name, "model": args.model, "adapter": args.adapter})
+    return rows, t_gen
 
 
 if __name__ == "__main__":

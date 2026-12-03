@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from exuctrl.extract import extract_code  # noqa: E402
 from exuctrl.metrics import summarize  # noqa: E402
+from exuctrl.multiturn import summarize_turns  # noqa: E402
 
 
 def load(p):
@@ -24,6 +25,39 @@ def load(p):
 
 def f3(v):
     return "-" if v is None else f"{v:.3f}"
+
+
+def multiturn_section(name: str, rows: list[dict]) -> list[str]:
+    """Per-turn metrics, the equal-attempts baseline, outcome transitions and one example conversation."""
+    t = summarize_turns(rows)
+    k = t["turns"]
+    md = [f"## Multi-turn with simulation feedback (`{name}`, {k} turns)\n",
+          "Every turn's controller is graded on the hidden randomised episodes (same seeds for all turns of a "
+          "conversation). `has_code` = the turn answered with a code block, `changed` = its code differs from the "
+          "previous turn's.\n",
+          "| turn | mean_reward | pass@1 | episode_survival | has_code | changed |", "|---|---|---|---|---|---|"]
+    for b in t["by_turn"]:
+        md.append(f"| {b['turn']} | {f3(b['mean_reward'])} | {f3(b['pass@1'])} | {f3(b['episode_survival'])} | "
+                  f"{f3(b['has_code'])} | {f3(b['code_changed'])} |")
+    if f"turn1_iid_pass@{k}" in t:
+        md.append(f"\nSame number of attempts without feedback: pass@{k} of independent turn-1 samples = "
+                  f"**{f3(t[f'turn1_iid_pass@{k}'])}** vs pass@1 after {k} turns = "
+                  f"**{f3(t['by_turn'][-1]['pass@1'])}** (Olausson et al., ICLR 2024).")
+    trans = Counter((r["turns"][0]["status"], r["turns"][-1]["status"]) for r in rows)
+    md.append(f"\nOutcome of turn 1 -> turn {k}:\n\n| turn 1 | turn {k} | answers |\n|---|---|---|")
+    for (a, b), v in trans.most_common(12):
+        md.append(f"| {a} | {b} | {v} |")
+    improved = [r for r in rows if r["turns"][-1]["reward"] - r["turns"][0]["reward"] > 0.3]
+    ex = max(improved or rows, key=lambda r: r["turns"][-1]["reward"] - r["turns"][0]["reward"])
+    md.append(f"\nExample conversation (`{ex['task_id']}`, reward "
+              + " -> ".join(f"{x['reward']:.2f}" for x in ex["turns"]) + "):\n")
+    for x in ex["turns"]:
+        code = extract_code(x["completion"]) or "(no code block)"
+        md.append(f"**Turn {x['turn']}** ({x['status']}, reward {x['reward']:.2f}):\n\n```python\n{code[:1500]}```\n")
+        if x.get("feedback"):
+            md.append(f"Feedback shown to the model:\n\n```text\n{x['feedback']}\n```\n")
+    md.append("")
+    return md
 
 
 def main():
@@ -53,6 +87,10 @@ def main():
     for f in fams:
         md.append(f"| {f} | " + " | ".join(f3(s["by_family"].get(f, {}).get("mean_reward")) for s in sums) + " |")
     md.append("")
+
+    for n, r in zip(names, runs):
+        if r and "turns" in r[0]:
+            md += multiturn_section(n, r)
 
     rows = runs[-1]
     md.append(f"## Failure analysis (`{names[-1]}`)\n")
